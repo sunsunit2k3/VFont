@@ -3,6 +3,15 @@ import java.util.Properties
 plugins { id("com.android.application") }
 val appVersion = Regex("""(?m)^version = "([^"]+)"$""")
     .find(rootProject.file("../Cargo.toml").readText())!!.groupValues[1]
+val requestedAbi = providers.gradleProperty("vfontAbi").orNull
+require(requestedAbi == null || requestedAbi == "arm64-v8a") {
+    "vfontAbi must be arm64-v8a when specified. Omit it to build for all supported ABIs."
+}
+val supportedAbis = requestedAbi?.let { listOf(it) }
+    ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+if (requestedAbi != null) {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("$requestedAbi/app"))
+}
 val releaseSigningProps = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.isFile) file.inputStream().use(::load)
@@ -29,7 +38,7 @@ android {
         versionCode = 102
         versionName = appVersion
         testInstrumentationRunner = "dev.fontlab.LifecycleCheck"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
+        ndk { abiFilters += supportedAbis }
     }
     buildFeatures { aidl = true; buildConfig = true }
     sourceSets.getByName("androidTest").assets.srcDir("../../tests/fixtures")

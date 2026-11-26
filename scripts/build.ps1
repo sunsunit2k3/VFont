@@ -1,4 +1,4 @@
-param([switch]$Release)
+param([switch]$Release, [switch]$Arm64)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
@@ -16,6 +16,15 @@ $architectures = @(
     @{ Target = 'x86_64-linux-android'; Abi = 'x86_64'; Compiler = 'x86_64-linux-android' },
     @{ Target = 'i686-linux-android'; Abi = 'x86'; Compiler = 'i686-linux-android' }
 )
+$apkAbi = 'universal'
+$checksumName = 'SHA256SUMS.txt'
+$appBuildDir = 'android\app\build'
+if ($Arm64) {
+    $apkAbi = 'arm64-v8a'
+    $checksumName = if ($Release) { 'SHA256SUMS-arm64-v8a.txt' } else { 'SHA256SUMS-debug-arm64-v8a.txt' }
+    $appBuildDir = 'android\build\arm64-v8a\app'
+    $architectures = $architectures | Where-Object { $_.Abi -eq $apkAbi }
+}
 foreach ($architecture in $architectures) {
     $targetKey = $architecture.Target.Replace('-', '_')
     $linkerPath = Join-Path $toolchainPath ($architecture.Compiler + '31-clang.cmd')
@@ -30,15 +39,18 @@ foreach ($architecture in $architectures) {
 }
 ('sdk.dir=' + $sdkPath.Replace('\','/').Replace(':','\:')) | Set-Content -LiteralPath (Join-Path $repoPath 'android\local.properties') -Encoding ASCII -NoNewline
 $gradleTask = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
-$builtApk = if ($Release) { 'android\app\build\outputs\apk\release\app-release.apk' } else { 'android\app\build\outputs\apk\debug\app-debug.apk' }
+$gradleArgs = @($gradleTask)
+if ($Arm64) { $gradleArgs += "-PvfontAbi=$apkAbi" }
+$buildType = if ($Release) { 'release' } else { 'debug' }
+$builtApk = Join-Path $appBuildDir "outputs\apk\$buildType\app-$buildType.apk"
 Push-Location (Join-Path $repoPath 'android')
 try {
-    & .\gradlew.bat $gradleTask
+    & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE -ne 0) { throw 'APK build failed' }
 } finally { Pop-Location }
 New-Item -ItemType Directory -Force -Path (Join-Path $repoPath 'dist') | Out-Null
-$apkName = if ($Release) { "VFont-$appVersion-universal.apk" } else { "VFont-$appVersion-debug-universal.apk" }
+$apkName = if ($Release) { "VFont-$appVersion-$apkAbi.apk" } else { "VFont-$appVersion-debug-$apkAbi.apk" }
 Copy-Item -LiteralPath $builtApk -Destination (Join-Path 'dist' $apkName)
 $apkHash = Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path 'dist' $apkName)
-($apkHash.Hash.ToLowerInvariant() + '  ' + $apkName) | Set-Content -LiteralPath 'dist\SHA256SUMS.txt' -Encoding ASCII
+($apkHash.Hash.ToLowerInvariant() + '  ' + $apkName) | Set-Content -LiteralPath (Join-Path 'dist' $checksumName) -Encoding ASCII
 $apkHash

@@ -1,21 +1,21 @@
-# Build a universal APK
+# Build an APK
 
 [Back to README](../README.md) | [Implementation](how-it-works.md)
 
 ## Prerequisites
 
 - Stable Rust with Cargo and rustup.
-- JDK 17 or newer, Android SDK platform **36**, and Android NDK **28.2.13676358**.
+- JDK 17 or 21, Android SDK platform **36**, and Android NDK **28.2.13676358**.
 - Android SDK Build Tools and the Gradle wrapper included in the repository.
 - `ANDROID_HOME` pointing to your SDK. Windows also checks the usual SDK location.
 
-Install all four Rust Android targets:
+For a universal APK, install all four Rust Android targets:
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 ```
 
-## Build
+## Build a universal APK
 
 Windows PowerShell:
 
@@ -44,6 +44,23 @@ dist/SHA256SUMS.txt
 Omit `-Release` / `--release` for a development APK named
 `VFont-1.1.0-debug-universal.apk`. It has debugging enabled. No device is needed
 to build for local use.
+
+## Build an ARM64 APK
+
+For a standalone APK that includes only `arm64-v8a`, install the Rust target
+with `rustup target add aarch64-linux-android` and run the command for your OS.
+
+```powershell
+.\scripts\build.ps1 -Release -Arm64
+```
+
+```sh
+bash scripts/build.sh --release --arm64
+```
+
+The wrapper writes `dist/VFont-1.1.0-arm64-v8a.apk` and
+`dist/SHA256SUMS-arm64-v8a.txt`. Omit the release flag to build
+`VFont-1.1.0-debug-arm64-v8a.apk` and `SHA256SUMS-debug-arm64-v8a.txt`.
 
 ## Version and signing
 
