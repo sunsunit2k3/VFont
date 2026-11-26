@@ -28,6 +28,9 @@ parts = [
     "Gradle wrapper 8.14.3, Apache-2.0: https://github.com/gradle/gradle\n\n"
     "Interface adaptations: Essentials, MIT\n"
     "https://github.com/sameerasw/essentials\n\n"
+    "Bundled font: Google Sans, SIL Open Font License 1.1\n"
+    "https://github.com/google/fonts/tree/d4eb04601981780781306966afb88e876652bab4/ofl/googlesans\n"
+    "Google and Google Sans are trademarks of Google LLC.\n\n"
     "Resolved Rust packages\n----------------------\n"
 ]
 licenses = {}

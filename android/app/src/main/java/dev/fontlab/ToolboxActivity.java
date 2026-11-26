@@ -1,13 +1,12 @@
 package dev.fontlab;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 
 /** Internal native UI above the EGL font preview; MainActivity remains the service owner. */
-public final class ToolboxActivity extends Activity {
+public final class ToolboxActivity extends LocalizedActivity {
   Toolbox toolbox;
   private MainActivity main;
   @Override public void onCreate(Bundle state){

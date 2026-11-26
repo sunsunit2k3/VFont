@@ -31,8 +31,11 @@ import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowInsets;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -54,6 +57,7 @@ public final class MainActivity extends NativeActivity {
   private volatile boolean binding;
   private volatile Runnable bindingTimeoutRunnable;
   private AlertDialog collectionDialog;
+  private AlertDialog fontCatalogDialog;
   private File pendingCollectionInput;
   private String importSupportId;
   private long importSupportStarted;
@@ -112,13 +116,13 @@ public final class MainActivity extends NativeActivity {
   void attachToolbox(Toolbox shell){
     toolbox=shell;toolboxLaunching=false;
     if(lastUiMessage!=null||lastUiResult!=null){
-      shell.notice(lastUiMessage,lastUiError,lastUiReady,uiBusy(),lastUiResult);
+      shell.notice(FontMessages.localized(shell.owner,lastUiMessage),lastUiError,lastUiReady,uiBusy(),lastUiResult);
     }
   }
   void detachToolbox(Toolbox shell){if(toolbox==shell){rememberToolbox(shell.page(),shell.query());toolbox=null;}}
   void refreshToolboxConnection(){if(!isRunning())reconnectIfAuthorized();}
   void openTool(String id){
-    if(uiBusy()){android.widget.Toast.makeText(this,"Wait for the current operation to finish.",android.widget.Toast.LENGTH_SHORT).show();return;}
+    if(uiBusy()){android.widget.Toast.makeText(this,AppLanguage.context(this).getText(R.string.language_wait_for_operation),android.widget.Toast.LENGTH_SHORT).show();return;}
     ToolCatalog.tool(id);
     switch(id){
       case "fonts":fontPage=true;if(toolbox!=null){rememberToolbox(toolbox.page(),toolbox.query());toolbox.owner.finish();}publishTheme();break;
@@ -202,10 +206,32 @@ public final class MainActivity extends NativeActivity {
     nativeEvent("{\"theme\":" + colors + "}");
   }
 
-  private void event(String message, boolean error, Boolean ready, Boolean busy, String result) {
+  synchronized void publishLanguage() {
+    try {
+      JSONObject json = new JSONObject().put("language", AppLanguage.selected(this));
+      putMessage(json, lastUiMessage);
+      nativeEvent(json.toString());
+    } catch (org.json.JSONException impossible) {
+      throw new AssertionError(impossible);
+    }
+  }
+
+  void onLanguageChanged() {
+    publishLanguage();
+    refreshPreview();
+  }
+
+  private void putMessage(JSONObject json, String message) throws org.json.JSONException {
+    json.put("message", message);
+    String localized = FontMessages.localized(this, message);
+    if (!java.util.Objects.equals(message, localized)) json.put("localized_message", localized);
+  }
+
+  private synchronized void event(String message, boolean error, Boolean ready, Boolean busy, String result) {
     if (isDestroyed() || isFinishing()) return;
     try {
-      JSONObject json = new JSONObject().put("message", message).put("error", error);
+      JSONObject json = new JSONObject().put("error", error);
+      putMessage(json, message);
       if (ready != null) json.put("ready", ready);
       if (busy != null) {
         boolean operationBusy=busy || operationActive();
@@ -228,15 +254,21 @@ public final class MainActivity extends NativeActivity {
         runOnUiThread(
             () -> {
               if (!isDestroyed() && toolbox != null) {
-                toolbox.notice(message, error, ready, uiBusy(), outcome);
+                toolbox.notice(FontMessages.localized(toolbox.owner, message), error, ready, uiBusy(), outcome);
               }
             });
       }
       if (BuildConfig.DEBUG) android.util.Log.i("VFont", "UI event: " + message + " busy=" + busy);
       nativeEvent(json.toString());
     } catch (Exception ignored) {
-      nativeEvent(
-          "{\"message\":\"Could not read the operation result.\",\"error\":true,\"busy\":false}");
+      try {
+        JSONObject fallback = new JSONObject().put("error", true).put("busy", false)
+            .put("message", "Could not read the operation result.")
+            .put("localized_message", AppLanguage.context(this).getString(R.string.font_operation_result_failed));
+        nativeEvent(fallback.toString());
+      } catch (org.json.JSONException impossible) {
+        throw new AssertionError(impossible);
+      }
     }
   }
 
@@ -313,6 +345,7 @@ public final class MainActivity extends NativeActivity {
     cleanImportCache();
     getExternalFilesDir(null); // Create the bounded receipt directory as the app owner.
     nativeInitialize(this);
+    publishLanguage();
     if (Build.VERSION.SDK_INT >= 33) {
       getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
           android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -405,6 +438,10 @@ public final class MainActivity extends NativeActivity {
   public void onConfigurationChanged(Configuration configuration) {
     super.onConfigurationChanged(configuration);
     publishTheme();
+    refreshPreview();
+  }
+
+  private void refreshPreview() {
     File file = selected;
     if (!isRunning() && !operationActive() && file != null && !worker.isShutdown()) {
       runningJobs.incrementAndGet();
@@ -443,15 +480,10 @@ public final class MainActivity extends NativeActivity {
         refreshStatus();
         break;
       case "pick":
-        try {
-          Intent intent =
-              new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                  .setType("*/*")
-                  .addCategory(Intent.CATEGORY_OPENABLE);
-          startActivityForResult(intent, PICK);
-        } catch (ActivityNotFoundException e) {
-          event("No system file picker was found on this device.", true, null, false, null);
-        }
+        openFontPicker(PICK);
+        break;
+      case "font_catalog":
+        showFontCatalog();
         break;
       case "icons":
       case "icons_pack":
@@ -475,6 +507,86 @@ public final class MainActivity extends NativeActivity {
         runJob("probe");
         break;
     }
+  }
+
+  private void openFontPicker(int request) {
+    if (uiBusy() || isDestroyed() || isFinishing()) return;
+    try {
+      Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+          .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+      startActivityForResult(intent, request);
+    } catch (ActivityNotFoundException e) {
+      event("No system file picker was found on this device.", true, null, false, null);
+    }
+  }
+
+  private void showFontCatalog() {
+    Context localized = AppLanguage.context(this);
+    List<String> bundledFiles = FontCatalog.bundledFiles(getAssets());
+    FontCatalog[] fonts = FontCatalog.values();
+    String[] rows = new String[fonts.length];
+    for (int i = 0; i < fonts.length; i++) {
+      FontCatalog font = fonts[i];
+      int format = font.isBundled(bundledFiles) ? R.string.font_catalog_included
+          : font.savedFont(this).isFile() ? R.string.font_catalog_saved : R.string.font_catalog_add_file;
+      rows[i] = localized.getString(format, localized.getString(font.name));
+    }
+    showFontCatalogDialog(ToolUi.dialog(this)
+        .setTitle(localized.getText(R.string.font_catalog_title))
+        .setItems(rows, (dialog, index) -> {
+          FontCatalog font = fonts[index];
+          openCatalogFont(font, font.isBundled(bundledFiles));
+        })
+        .setNegativeButton(localized.getText(R.string.font_catalog_close), null));
+  }
+
+  private void openCatalogFont(FontCatalog font, boolean bundled) {
+    Context localized = AppLanguage.context(this);
+    String name = localized.getString(font.name);
+    File saved = font.savedFont(this);
+    boolean hasSaved = saved.isFile();
+    if (bundled && !hasSaved) {
+      previewBundledFont(font, name);
+      return;
+    }
+    AlertDialog.Builder dialog = ToolUi.dialog(this);
+    if (hasSaved) {
+      Runnable previewSaved = () ->
+          startFontImport(() -> importFont(() -> new FileInputStream(saved), null, null));
+      dialog.setTitle(name)
+          .setNegativeButton(localized.getText(R.string.font_catalog_choose_another),
+              (d, w) -> openFontPicker(font.pickerRequest));
+      if (bundled) {
+        dialog.setPositiveButton(localized.getText(R.string.font_catalog_preview_included),
+                (d, w) -> previewBundledFont(font, name))
+            .setNeutralButton(localized.getText(R.string.font_catalog_preview_saved),
+                (d, w) -> previewSaved.run());
+      } else {
+        dialog.setPositiveButton(localized.getText(R.string.font_catalog_preview),
+            (d, w) -> previewSaved.run());
+      }
+    } else {
+      dialog.setTitle(localized.getString(R.string.font_catalog_import_title, name))
+          .setMessage(localized.getString(R.string.font_catalog_import_message, name))
+          .setPositiveButton(localized.getText(R.string.font_catalog_choose_file),
+              (d, w) -> openFontPicker(font.pickerRequest))
+          .setNegativeButton(localized.getText(R.string.font_catalog_close), null);
+    }
+    showFontCatalogDialog(dialog);
+  }
+
+  private void previewBundledFont(FontCatalog font, String name) {
+    startFontImport(() -> importFont(() -> getAssets().open(font.assetPath()), name, null));
+  }
+
+  private void showFontCatalogDialog(AlertDialog.Builder builder) {
+    if (isFinishing() || isDestroyed()) return;
+    if (fontCatalogDialog != null) fontCatalogDialog.dismiss();
+    AlertDialog dialog = builder.setOnDismissListener(d -> {
+      if (fontCatalogDialog == d) fontCatalogDialog = null;
+    }).create();
+    fontCatalogDialog = dialog;
+    dialog.show();
   }
 
   @Override protected void onNewIntent(Intent intent){
@@ -509,6 +621,10 @@ public final class MainActivity extends NativeActivity {
   }
 
   String shizukuSummary() {
+    return FontMessages.localized(this, rawShizukuSummary());
+  }
+
+  private String rawShizukuSummary() {
     if (!isShizukuInstalled()) {
       return "Shizuku is not installed. Install Shizuku, start it with Wireless debugging or ADB, then tap Connect.";
     }
@@ -561,7 +677,7 @@ public final class MainActivity extends NativeActivity {
       } catch (ActivityNotFoundException unavailable) {
         android.widget.Toast.makeText(
                 this,
-                "Install Shizuku first, then tap Connect.",
+                AppLanguage.context(this).getText(R.string.connection_install_first),
                 android.widget.Toast.LENGTH_SHORT)
             .show();
       }
@@ -577,7 +693,7 @@ public final class MainActivity extends NativeActivity {
     } catch (ActivityNotFoundException ignored) {
       android.widget.Toast.makeText(
               this,
-              "Enable Developer options in About phone > Software information (tap Build number 7 times).",
+              AppLanguage.context(this).getText(R.string.connection_developer_options),
               android.widget.Toast.LENGTH_LONG)
           .show();
       try {
@@ -712,7 +828,7 @@ public final class MainActivity extends NativeActivity {
       if (lastOperationMessage != null) {
         event(lastOperationMessage, lastOperationError, false, isRunning() ? null : false, null);
       } else {
-        event(shizukuSummary(), false, false, isRunning() ? null : false, null);
+        event(rawShizukuSummary(), false, false, isRunning() ? null : false, null);
       }
       return;
     }
@@ -756,41 +872,55 @@ public final class MainActivity extends NativeActivity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
-    if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
-    if (isRunning() || operationActive()) {
+    FontCatalog preset = FontCatalog.forPicker(request);
+    if ((request != PICK && preset == null) || result != RESULT_OK
+        || data == null || data.getData() == null) return;
+    Uri uri = data.getData();
+    startFontImport(() -> importFont(uri, preset));
+  }
+
+  private void startFontImport(Runnable importJob) {
+    if (isDestroyed() || isFinishing()) return;
+    if (uiBusy()) {
       event("Wait for the current operation to finish.", false, null, null, null);
       return;
     }
     importSupportId=SupportLog.begin(this,"font_import");
     importSupportStarted=android.os.SystemClock.uptimeMillis();
-    Uri uri = data.getData();
     lastOperationMessage = null;
     lastOperationError = false;
     runningJobs.incrementAndGet();
     event("Preparing font…", false, null, true, null);
-    worker.execute(() -> importFont(uri));
+    worker.execute(importJob);
   }
 
-  private void importFont(Uri uri) {
-    File temp = new File(getCacheDir(), "font-import-"+java.util.UUID.randomUUID()+".tmp");
+  private void importFont(Uri uri, FontCatalog preset) {
     String path = uri.getPath();
-    String name =
-        "file".equals(uri.getScheme()) && path != null && !path.isEmpty()
-            ? new File(path).getName()
-            : "Selected font.ttf";
-    try {
-      if (!"file".equals(uri.getScheme())) {
-        try (Cursor cursor =
-            getContentResolver()
-                .query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-          if (cursor != null && cursor.moveToFirst()) {
-            String displayName = cursor.getString(0);
-            if (displayName != null && !displayName.trim().isEmpty()) name = displayName;
-          }
-        } catch (Throwable ignored) {
+    String name = "Selected font.ttf";
+    if ("file".equals(uri.getScheme()) && path != null && !path.isEmpty()) {
+      name = new File(path).getName();
+    } else {
+      try (Cursor cursor = getContentResolver()
+          .query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+        if (cursor != null && cursor.moveToFirst()) {
+          String displayName = cursor.getString(0);
+          if (displayName != null && !displayName.isBlank()) name = displayName;
         }
+      } catch (RuntimeException ignored) {
       }
-      try (InputStream input = getContentResolver().openInputStream(uri);
+    }
+    importFont(() -> getContentResolver().openInputStream(uri), name, preset);
+  }
+
+  @FunctionalInterface
+  private interface FontInput {
+    InputStream open() throws IOException;
+  }
+
+  private void importFont(FontInput source, String name, FontCatalog preset) {
+    File temp = new File(getCacheDir(), "font-import-"+java.util.UUID.randomUUID()+".tmp");
+    try {
+      try (InputStream input = source.open();
           FileOutputStream output = new FileOutputStream(temp)) {
         if (input == null) throw new IllegalArgumentException("Could not open the chosen file");
         byte[] buffer = new byte[16384];
@@ -810,10 +940,11 @@ public final class MainActivity extends NativeActivity {
       return;
     }
     event("Checking font format...", false, null, true, null);
-    prepareAndPreview(temp, name, 0, true);
+    prepareAndPreview(temp, name, 0, true, preset);
   }
 
-  private void prepareAndPreview(File input, String name, int faceIndex, boolean chooseFace) {
+  private void prepareAndPreview(File input, String name, int faceIndex, boolean chooseFace,
+      FontCatalog preset) {
     File prepared = new File(getCacheDir(), "prepared-font-"+java.util.UUID.randomUUID()+".tmp");
     try {
       String metadata;
@@ -848,7 +979,7 @@ public final class MainActivity extends NativeActivity {
                 final boolean[] released = new boolean[1];
                 AlertDialog dialog =
                     ToolUi.dialog(this)
-                        .setTitle("Choose a collection face")
+                        .setTitle(AppLanguage.context(this).getText(R.string.font_choose_collection_face))
                         .setItems(
                             labels,
                             (d, index) -> {
@@ -856,7 +987,7 @@ public final class MainActivity extends NativeActivity {
                               if (pendingCollectionInput == input) pendingCollectionInput = null;
                               if (!worker.isShutdown()) {
                                 try {
-                                  worker.execute(() -> prepareAndPreview(input, name, index, false));
+                                  worker.execute(() -> prepareAndPreview(input, name, index, false, preset));
                                 } catch (RuntimeException rejected) {
                                   if (!released[0]) {
                                     released[0] = true;
@@ -899,7 +1030,9 @@ public final class MainActivity extends NativeActivity {
         return;
       }
       event("Drawing native preview...", false, null, true, null);
-      showPreview(prepared, name, result.getJSONObject("font"));
+      JSONObject font = result.getJSONObject("font");
+      String displayName = name == null ? font.optString("family", "Selected font") : name;
+      showPreview(prepared, displayName, font, preset);
       finishImportLog(isDestroyed()||isFinishing()||current.get()!=this?new java.util.concurrent.CancellationException():null);
       prepared.delete();
       input.delete();
@@ -945,7 +1078,7 @@ public final class MainActivity extends NativeActivity {
       JSONObject result = new JSONObject(validated);
       if (!result.optBoolean("ok")) throw new IllegalArgumentException(result.optString("message"));
       showPreview(file, getPreferences(MODE_PRIVATE).getString("selected_name", "Selected font"),
-          result.getJSONObject("font"));
+          result.getJSONObject("font"), null);
       runningJobs.decrementAndGet();
       decremented = true;
       emitPreviewReady();
@@ -984,7 +1117,8 @@ public final class MainActivity extends NativeActivity {
         .setStyle(font.getStyle()).setSystemFallback("sans-serif").build();
   }
 
-  private void showPreview(File prepared, String name, JSONObject fontInfo) throws Exception {
+  private void showPreview(File prepared, String name, JSONObject fontInfo, FontCatalog preset)
+      throws Exception {
       if(isDestroyed()||current.get()!=this)return;
       Typeface face = previewTypeface(prepared);
       if (face == null) throw new IllegalArgumentException("Android could not load this font");
@@ -992,11 +1126,7 @@ public final class MainActivity extends NativeActivity {
       paint.setColor((int) palette(this).optLong("text"));
       paint.setTypeface(face);
       paint.setTextSize(43);
-      String sample =
-          "Make it yours.\n"
-              + "The quick brown fox 0123456789\n"
-              + "العربية — أبجد هوز\n"
-              + "😀 😎 ❤️ 👍🏽 👩‍💻 🇹🇷";
+      String sample = AppLanguage.context(this).getString(R.string.font_preview_sample);
       StaticLayout preview =
           StaticLayout.Builder.obtain(sample, 0, sample.length(), paint, 664)
               .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -1018,6 +1148,7 @@ public final class MainActivity extends NativeActivity {
       }
       if(isDestroyed()||current.get()!=this)return;
       File destination = selectionFile();
+      if (preset != null) preset.save(this, prepared);
       if (!prepared.equals(destination)) {
         java.nio.file.Files.move(prepared.toPath(), destination.toPath(),
             java.nio.file.StandardCopyOption.ATOMIC_MOVE,
@@ -1176,6 +1307,7 @@ public final class MainActivity extends NativeActivity {
   protected void onDestroy() {
     mainHandler.removeCallbacks(resumeReconnectRunnable);
     cancelBindingTimeout();
+    if (fontCatalogDialog != null) fontCatalogDialog.dismiss();
     AlertDialog dialog = collectionDialog;
     collectionDialog = null;
     if (dialog != null) {

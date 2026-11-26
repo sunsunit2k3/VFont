@@ -62,4 +62,5 @@ groups. Cleanup is limited to recorded owned files; foreign changes stop recover
 Full-theme and font restoration are separate operations.
 
 Stock package code, fonts, themes and icon packs are read from the device or
-selected by the user. They are not bundled with VFont.
+selected by the user. The offline font library includes Google Sans under its
+own license.

@@ -1,6 +1,5 @@
 package dev.fontlab;
 
-import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -11,7 +10,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /** Keeps the operation visible while its worker completes. */
-public final class ApplyActivity extends Activity {
+public final class ApplyActivity extends LocalizedActivity {
   private static volatile ApplyActivity current;
   private static volatile boolean closing;
 
@@ -66,10 +65,21 @@ public final class ApplyActivity extends Activity {
     content.addView(mark, new LinearLayout.LayoutParams(size * 2, size * 2));
     TextView message = new TextView(this);
     String operation=getIntent().getStringExtra("operation");
-    String label="check".equals(operation)||"calendar-check".equals(operation) ? "Checking compatibility…" :
-        "reset".equals(operation)||"confirm".equals(operation)||"calendar-reset".equals(operation) ? "Restoring icons…" : "Applying icons…";
-    message.setText(icons ? label+"\n\nKeep VFont open until this finishes." :
-        ("probe".equals(operation) ? "Checking native access..." : "restore".equals(operation) ? "Restoring system default font..." : "Applying font...")+"\n\nKeep VFont open until this finishes.");
+    int label;
+    if (icons) {
+      label = switch (operation == null ? "" : operation) {
+        case "check", "calendar-check" -> R.string.operation_checking_compatibility;
+        case "reset", "confirm", "calendar-reset" -> R.string.operation_restoring_icons;
+        default -> R.string.operation_applying_icons;
+      };
+    } else {
+      label = switch (operation == null ? "" : operation) {
+        case "probe" -> R.string.operation_checking_access;
+        case "restore" -> R.string.operation_restoring_font;
+        default -> R.string.operation_applying_font;
+      };
+    }
+    message.setText(getString(R.string.operation_progress, getString(label)));
     message.setTextColor((int) colors.optLong("text"));
     message.setTextSize(18);
     message.setGravity(Gravity.CENTER);

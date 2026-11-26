@@ -12,7 +12,7 @@ import org.json.*;
 /** The reviewed main-user, native full-theme transaction. No arbitrary paths or commands. */
 final class FullThemeTask {
   private static final File ROOT=new File("/data/bbkcore/theme"),CUSTOM=new File("/data/bbkcore/icon_custom/0"),UNLOCK=new File("/data/bbkcore/unlock");
-  private static void progress(File folder,String message){try{IconSystemTask.writeJson(new File(folder,"progress.json"),new JSONObject().put("message",message));}catch(Exception ignored){}}
+  private static void progress(File folder,String phase,String message){try{IconSystemTask.writeJson(new File(folder,"progress.json"),new JSONObject().put("phase",phase).put("message",message));}catch(Exception ignored){}}
   static boolean pending(){return Files.exists(new File(ROOT,FullThemeStore.NAME+"/state.json").toPath(),LinkOption.NOFOLLOW_LINKS);}
   static void configurationApi(Class<?> type) throws Exception {
     var method=type.getMethod("updateThemeConfiguration",int.class);
@@ -77,7 +77,7 @@ final class FullThemeTask {
     String warning=FullThemeState.restoreSelected(context,state.getJSONObject("config"),metadata.getJSONObject("restore_before"),parts);
     store.nativeMetadata(themeUids);store.activated(FullThemeState.capture(context,false));
     String message="Selected components were restored. Unselected parts and the remaining backup were kept."+(warning!=null?" "+warning:"");
-    return new JSONObject().put("ok",true).put("active",true).put("theme",metadata).put("message",message);
+    return new JSONObject().put("ok",true).put("active",true).put("theme",metadata).put("message",message).put("restore_warning",warning);
   }
   private static File iconLock() throws Exception {
     File saved=new File(ROOT,FullThemeStore.NAME+"/base/custom/.vfont-v1/lock");
@@ -162,7 +162,7 @@ final class FullThemeTask {
         FullThemeStore store=new FullThemeStore(ROOT,CUSTOM,UNLOCK,null)){
       if(held==null)throw new IOException("An icon operation is running; wait for it to finish");
       store.claim(job.getString("tx"));
-      if(operation.equals("full-theme-restore")){progress(folder,"Restoring your saved theme and appearance…");Set<String> parts=ThemeParts.selection(job.optJSONArray("components"));if(parts!=null)return restoreParts(context,store,parts);long started=SystemClock.uptimeMillis();String warning=restore(context,store);String message="Your previous theme, wallpapers, lock screen and app icons were restored."+(warning!=null?" "+warning:"");return new JSONObject().put("ok",true).put("active",false).put("duration_ms",SystemClock.uptimeMillis()-started).put("message",message);}
+      if(operation.equals("full-theme-restore")){progress(folder,"restore","Restoring your saved theme and appearance…");Set<String> parts=ThemeParts.selection(job.optJSONArray("components"));if(parts!=null)return restoreParts(context,store,parts);long started=SystemClock.uptimeMillis();String warning=restore(context,store);String message="Your previous theme, wallpapers, lock screen and app icons were restored."+(warning!=null?" "+warning:"");return new JSONObject().put("ok",true).put("active",false).put("duration_ms",SystemClock.uptimeMillis()-started).put("message",message).put("restore_warning",warning);}
       if(operation.equals("full-theme-recovery-check")){
         if(store.state()!=null)throw new IOException("Restore the pending full theme before its recovery check");
         store.begin(FullThemeState.capture(context,true));JSONObject value=store.state();value.put("phase","restoring-config");store.save(value);
@@ -180,22 +180,22 @@ final class FullThemeTask {
       if(ROOT.getUsableSpace()<2L*1024*1024*1024)throw new IOException("Full-theme recovery needs 2 GiB of free storage");
       Set<String> parts=ThemeParts.selection(job.optJSONArray("components"));
       boolean adjustable=job.optBoolean("adjustable_icons",false)&&ThemeIconControls.supportReason(ThemeIconControls.STOCK)==null;
-      long started=SystemClock.uptimeMillis();progress(folder,"Saving your current setup…");
+      long started=SystemClock.uptimeMillis();progress(folder,"save","Saving your current setup…");
       JSONObject baselineCapture=FullThemeState.capture(context,current==null);
       String paperError=FullThemeState.staticWallpaperError(baselineCapture,parts);
       if(paperError!=null)throw new IOException(paperError);
       File work=store.begin(baselineCapture);long backedUp=SystemClock.uptimeMillis();
       try{
-        progress(folder,"Checking and preparing theme components…");
+        progress(folder,"components","Checking and preparing theme components…");
         FullThemeBundle bundle=new FullThemeBundle(archive,work,hash,parts,ROOT,adjustable,ThemeIconControls.STOCK);bundle.metadata.put("import_id",job.getString("import_id"));
         if(bundle.metadata.optBoolean("partial")){JSONObject papers=FullThemeState.capture(context,false).getJSONObject("papers");for(String side:List.of("home","lock"))if(!bundle.metadata.has(side+"_sha256")&&papers.getJSONObject(side).optBoolean("static",true)&&papers.getJSONObject(side).has("sha256"))bundle.metadata.put(side+"_sha256",papers.getJSONObject(side).getString("sha256"));}
         if(bundle.metadata.optBoolean("partial")&&new File(ROOT,"disassembleapply").isDirectory()){
           // Stock Themes rewrites this history even for a partial Apply; move its first original into recovery.
           File history=new File(work,"native-history");FullThemeBundle.copy(new File(ROOT,"disassembleapply"),history);bundle.resources.put("theme/disassembleapply",history);
         }
-        long prepared=SystemClock.uptimeMillis();progress(folder,"Installing theme resources…");store.install(bundle.resources,bundle.metadata);
-        long installed=SystemClock.uptimeMillis();progress(folder,"Refreshing your home screen and system styling…");FullThemeState.activate(context,bundle.metadata);
-        long activated=SystemClock.uptimeMillis();progress(folder,"Verifying the theme and recovery backup…");store.nativeMetadata(themeUids);store.activated(FullThemeState.capture(context,false));
+        long prepared=SystemClock.uptimeMillis();progress(folder,"install","Installing theme resources…");store.install(bundle.resources,bundle.metadata);
+        long installed=SystemClock.uptimeMillis();progress(folder,"refresh","Refreshing your home screen and system styling…");FullThemeState.activate(context,bundle.metadata);
+        long activated=SystemClock.uptimeMillis();progress(folder,"verify","Verifying the theme and recovery backup…");store.nativeMetadata(themeUids);store.activated(FullThemeState.capture(context,false));
         JSONObject timing=new JSONObject().put("backup",backedUp-started).put("prepare",prepared-backedUp).put("install",installed-prepared).put("activate",activated-installed).put("verify",SystemClock.uptimeMillis()-activated);
         return new JSONObject().put("ok",true).put("active",true).put("theme",bundle.metadata).put("timings_ms",timing).put("message",bundle.metadata.optBoolean("partial")?"Selected components applied. Everything else was kept. Restore will bring back your previous setup.":"Full theme applied. Restore will bring back your previous setup.");
       }catch(Exception failure){

@@ -6,6 +6,8 @@
 /tests/
 /examples/
 /android/app/src/androidTest/
+/android/app/src/debug/assets/fonts/
+/android/app/src/debug/assets/THIRD_PARTY_NOTICES.txt
 /android/.gradle/
 /android/build/
 /android/app/build/

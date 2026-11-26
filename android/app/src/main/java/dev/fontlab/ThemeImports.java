@@ -96,7 +96,7 @@ final class ThemeImports {
       if("file".equals(uri.getScheme()))name=new File(uri.getPath()).getName();
       else try(var cursor=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);}
       if(name==null)name="Selected theme";if(name.length()>256)name=name.substring(0,256);
-      if(progress!=null)progress.accept("Reading theme file…",-1f);
+      if(progress!=null)progress.accept(context.getString(R.string.appearance_reading_theme_file),-1f);
       long started=android.os.SystemClock.uptimeMillis();
       java.security.MessageDigest archiveHash=java.security.MessageDigest.getInstance("SHA-256");
       try(var from=context.getContentResolver().openInputStream(uri);var to=new FileOutputStream(input)) {
@@ -109,23 +109,23 @@ final class ThemeImports {
         if(cached!=null&&cached.optLong("archive_bytes")==input.length()&&digest.toString().equals(cached.optString("archive_sha256"))
             &&cached.optString("artwork_sha256").matches("[a-f0-9]{64}")&&cached.getString("artwork_sha256").equals(artworkHash(context,cached))){
           archive(context,cached.getString("id"));
-          if(progress!=null)progress.accept("Reusing verified theme previews…",1f);
+          if(progress!=null)progress.accept(context.getString(R.string.appearance_reuse_theme_previews),1f);
           return new JSONObject(cached.toString()).put("reused",true).put("import_ms",android.os.SystemClock.uptimeMillis()-started);
         }
       }catch(Exception ignored){} // Missing or changed cached artwork is rebuilt from the supplied archive.
       JSONObject result;
       try(ThemeArchive archive=new ThemeArchive(input,java.util.Locale.getDefault().toString())) {
-        if(progress!=null)progress.accept("Checking theme contents…",-1f);
+        if(progress!=null)progress.accept(context.getString(R.string.appearance_checking_theme_contents),-1f);
         archive.verifyContents();
         File icons=new File(destination,"icons");if(!icons.mkdirs())throw new IllegalStateException("Could not prepare theme storage");
         JSONArray keys=new JSONArray();long total=0;int done=0;
         for(String pkg:archive.icons.keySet()){
           File file=new File(icons,pkg+".png");image(context,archive.icon(pkg),file,true);total+=file.length();
           if(total>64L*1024*1024)throw new IllegalArgumentException("The imported icons need too much storage");keys.put(pkg);done++;
-          if(progress!=null&&(done%8==0||done==archive.icons.size()))progress.accept("Preparing icons · "+done+" / "+archive.icons.size(),(float)done/archive.icons.size());
+          if(progress!=null&&(done%8==0||done==archive.icons.size()))progress.accept(context.getString(R.string.appearance_preparing_theme_icons,done,archive.icons.size()),(float)done/archive.icons.size());
         }
         int previews=0;
-        for(String path:archive.previews){if(progress!=null)progress.accept("Preparing previews…",-1f);image(context,archive.read(path,16*1024*1024),new File(destination,"preview-"+previews+".png"),false);previews++;}
+        for(String path:archive.previews){if(progress!=null)progress.accept(context.getString(R.string.appearance_preparing_theme_previews),-1f);image(context,archive.read(path,16*1024*1024),new File(destination,"preview-"+previews+".png"),false);previews++;}
         result=new JSONObject().put("id",id).put("title",archive.title.isEmpty()?name:archive.title).put("author",archive.author)
             .put("version",archive.version).put("description",archive.description).put("filename",name).put("icons",keys)
             .put("previews",previews).put("components",new JSONArray(archive.components)).put("archive_sha256",digest.toString()).put("archive_bytes",input.length()).put("import_ms",android.os.SystemClock.uptimeMillis()-started);

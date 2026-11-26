@@ -12,15 +12,10 @@ import javax.xml.transform.stream.StreamResult;
 
 /** Explicit component boundaries; unrecognized artwork is never guessed to be a status icon. */
 final class ThemeParts {
-  static final Map<String,String> LABELS=new LinkedHashMap<>();
-  static {
-    LABELS.put("status","Status bar: battery & network icons");LABELS.put("system","System UI, including Quick Settings");
-    LABELS.put("home","Home wallpaper");LABELS.put("lockpaper","Lock wallpaper");LABELS.put("lock","Lock screen");
-    LABELS.put("icons","App icons");LABELS.put("launcher","Home screen style");LABELS.put("apps","App & shared styling");
-  }
+  static final List<String> KEYS=List.of("status","system","home","lockpaper","lock","icons","launcher","apps");
   static Set<String> selection(JSONArray array) throws Exception {
     if(array==null)return null;Set<String> out=new LinkedHashSet<>();
-    for(int i=0;i<array.length();i++)if(!LABELS.containsKey(array.getString(i))||!out.add(array.getString(i)))throw new IOException("Invalid theme component selection");
+    for(int i=0;i<array.length();i++)if(!KEYS.contains(array.getString(i))||!out.add(array.getString(i)))throw new IOException("Invalid theme component selection");
     if(out.isEmpty()||out.contains("status")&&out.contains("system"))throw new IOException("Choose components, using either status icons or the complete System UI");return out;
   }
   static String group(String path){
@@ -39,7 +34,7 @@ final class ThemeParts {
     Set<String> found=new HashSet<>();try(ThemeArchive input=new ThemeArchive(archive,"en_US")){
       for(String path:input.members.keySet()){String group=group(path);if(!group.isEmpty())found.add(group);if(path.equals("com.android.systemui"))found.add("status");}
     }
-    JSONArray out=new JSONArray();for(String key:LABELS.keySet())if(found.contains(key))out.put(key);return out;
+    JSONArray out=new JSONArray();for(String key:KEYS)if(found.contains(key))out.put(key);return out;
   }
   static void launcher(File source,File current,File output,Set<String> parts)throws Exception {
     FullThemeBundle.copy(current,output);if(!output.exists()&&!output.mkdir())throw new IOException("Cannot prepare launcher resources");

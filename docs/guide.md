@@ -1,6 +1,6 @@
 # User guide
 
-[Download VFont](https://github.com/SubmitCodes/VFont/releases/latest) |
+[Build this fork](building.md) |
 [Compatibility](compatibility.md) | [Back to README](../README.md)
 
 ## Connect once
@@ -18,7 +18,9 @@ check. A successful check alone does not establish device compatibility.
 ## Apply a font
 
 1. Open **Fonts and emoji > Text and emoji fonts**.
-2. Choose a local file and inspect the preview. Collections offer a face chooser.
+2. Open **Font library** to choose Google Sans or save a local HONOR Sans,
+   HarmonyOS Sans, or SamsungOne file. You can also choose a local file directly.
+   Inspect the preview. Collections offer a face chooser.
 3. Tap **Apply font** and wait for completion.
 
 One selection replaces the previous app-private font copy. Removing that copy

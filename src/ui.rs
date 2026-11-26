@@ -2,16 +2,19 @@ use crate::{android, font::FontInfo, transaction::FontState};
 use eframe::egui::{self, pos2, vec2, Color32, FontId, RichText, Stroke};
 use serde_json::Value;
 use std::{
+    collections::HashSet,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Mutex, OnceLock,
+        Arc, Mutex, OnceLock,
     },
     time::Duration,
 };
 
 #[derive(Default)]
 struct Shared {
+    language: Language,
     message: String,
+    localized_message: Option<String>,
     error: bool,
     ready: bool,
     supported: bool,
@@ -33,8 +36,82 @@ fn shared() -> &'static Mutex<Shared> {
     SHARED.get_or_init(Default::default)
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Language {
+    #[default]
+    English,
+    Vietnamese,
+}
+
+impl Language {
+    fn text(self, english: &'static str, vietnamese: &'static str) -> &'static str {
+        match self {
+            Self::English => english,
+            Self::Vietnamese => vietnamese,
+        }
+    }
+
+    fn fonts(self) -> egui::FontDefinitions {
+        let mut fonts = egui::FontDefinitions::default();
+        if self == Self::English {
+            return fonts;
+        }
+
+        // Egui's built-in fonts omit most Vietnamese characters with stacked marks.
+        // Ask Android for the system sans-serif faces that cover them.
+        const VIETNAMESE_LETTERS: &str = concat!(
+            "ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ",
+            "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ",
+        );
+        let letters: Vec<_> = VIETNAMESE_LETTERS.encode_utf16().collect();
+        let mut matcher = ndk::font::FontMatcher::new();
+        matcher.set_locales(c"vi");
+        let mut remaining = letters.as_slice();
+        let mut loaded = HashSet::new();
+        let family = fonts
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default();
+        let mut priority = 0;
+        while !remaining.is_empty() {
+            let mut run_length = 0;
+            let font = matcher.match_font(c"sans-serif", remaining, Some(&mut run_length));
+            remaining = remaining
+                .get(run_length.max(1) as usize..)
+                .unwrap_or_default();
+            let index = font.collection_index() as u32;
+            if !loaded.insert((font.path().to_path_buf(), index)) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(font.path()) else {
+                continue;
+            };
+            if ttf_parser::Face::parse(&bytes, index).is_ok() {
+                let name = format!("Android Vietnamese {priority}");
+                let mut data = egui::FontData::from_owned(bytes);
+                data.index = index;
+                fonts.font_data.insert(name.clone(), Arc::new(data));
+                family.insert(priority, name);
+                priority += 1;
+            }
+        }
+        fonts
+    }
+}
+
 pub fn event(event: Value) {
     let mut state = shared().lock().unwrap();
+    if let Some(tag) = event.get("language").and_then(Value::as_str) {
+        let language = if tag == "vi" {
+            Language::Vietnamese
+        } else {
+            Language::English
+        };
+        if state.language != language {
+            state.language = language;
+            state.localized_message = None;
+        }
+    }
     if let Some(theme) = event.get("theme") {
         state.palette = Palette::from_json(theme);
     }
@@ -47,6 +124,10 @@ pub fn event(event: Value) {
     }
     if let Some(message) = event.get("message").and_then(Value::as_str) {
         state.message = message.into();
+        state.localized_message = event
+            .get("localized_message")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
     }
     if let Some(value) = event.get("error").and_then(Value::as_bool) {
         state.error = value;
@@ -279,13 +360,14 @@ fn button(
         let rect = rect.shrink(pressed * 1.5);
         ui.painter()
             .rect_filled(rect, 28., mix(fill, text, pressed * 0.12));
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
+        let galley = ui.painter().layout(
+            label.to_owned(),
             FontId::proportional(16.),
             text,
+            (rect.width() - 16.).max(1.),
         );
+        ui.painter()
+            .galley(rect.center() - galley.size() / 2., galley, text);
         if !primary || !enabled {
             ui.painter().rect_stroke(
                 rect,
@@ -320,6 +402,7 @@ enum Dialog {
 
 struct VFontApp {
     preview: Option<egui::TextureHandle>,
+    font_language: Language,
     palette: Option<Palette>,
     tab_changed: f64,
     dialog: Option<Dialog>,
@@ -332,6 +415,7 @@ impl VFontApp {
         UI_GENERATION.fetch_add(1, Ordering::SeqCst);
         Self {
             preview: None,
+            font_language: Language::English,
             palette: None,
             tab_changed: -1.,
             dialog: None,
@@ -340,7 +424,7 @@ impl VFontApp {
         }
     }
 
-    fn navigation(&mut self, ui: &mut egui::Ui, p: Palette) {
+    fn navigation(&mut self, ui: &mut egui::Ui, p: Palette, language: Language) {
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(
                 vec2((ui.available_width() - 66.).max(120.), 64.),
@@ -355,7 +439,11 @@ impl VFontApp {
             icon(ui.painter(), back.center(), Icon::Back, p.primary, 24.);
             let response = ui.interact(back, egui::Id::new("font-home"), egui::Sense::click());
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Back to tools")
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    true,
+                    language.text("Back to tools", "Về bộ công cụ"),
+                )
             });
             if response.clicked() {
                 android::action("home");
@@ -363,11 +451,17 @@ impl VFontApp {
             ui.painter().text(
                 pos2(rect.center().x + 12., rect.center().y),
                 egui::Align2::CENTER_CENTER,
-                "Fonts",
+                language.text("Fonts", "Phông chữ"),
                 FontId::proportional(16.),
                 p.on_primary,
             );
-            if icon_button(ui, Icon::Info, "About fonts", p, true) {
+            if icon_button(
+                ui,
+                Icon::Info,
+                language.text("About fonts", "Giới thiệu về phông chữ"),
+                p,
+                true,
+            ) {
                 android::action("font_help");
             }
         });
@@ -377,7 +471,9 @@ impl VFontApp {
 impl eframe::App for VFontApp {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let (
+            language,
             message,
+            localized_message,
             error,
             ready,
             supported,
@@ -394,7 +490,9 @@ impl eframe::App for VFontApp {
         ) = {
             let mut state = shared().lock().unwrap();
             (
+                state.language,
                 state.message.clone(),
+                state.localized_message.clone(),
                 state.error,
                 state.ready,
                 state.supported,
@@ -411,6 +509,11 @@ impl eframe::App for VFontApp {
             )
         };
         // Drop the state lock before touching egui; Android callbacks use both.
+        if self.font_language != language {
+            ctx.set_fonts(language.fonts());
+            self.font_language = language;
+            ctx.request_repaint();
+        }
         if back || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             if self.dialog.is_some() {
                 self.dialog = None;
@@ -453,6 +556,10 @@ impl eframe::App for VFontApp {
             self.notice = message.clone();
             self.notice_until = time + 5.;
         }
+        let display_message = match language {
+            Language::English => &message,
+            Language::Vietnamese => localized_message.as_ref().unwrap_or(&message),
+        };
         let usable = ready && supported && verified;
         let applied = current
             .as_ref()
@@ -480,7 +587,7 @@ impl eframe::App for VFontApp {
                         bottom: (14. + safe[3]).min(127.) as i8,
                     }),
             )
-            .show(ctx, |ui| self.navigation(ui, p));
+            .show(ctx, |ui| self.navigation(ui, p, language));
         {
             egui::TopBottomPanel::bottom("font-actions")
                 .frame(
@@ -496,19 +603,19 @@ impl eframe::App for VFontApp {
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         let label = if busy {
-                            "Working..."
+                            language.text("Working...", "Đang xử lý…")
                         } else if font.is_none() {
-                            "Choose font"
+                            language.text("Choose font", "Chọn phông chữ")
                         } else if !ready {
-                            "Connect Shizuku"
+                            language.text("Connect Shizuku", "Kết nối Shizuku")
                         } else if !supported {
-                            "Check setup"
+                            language.text("Check setup", "Kiểm tra thiết lập")
                         } else if !verified {
-                            "Test native access"
+                            language.text("Test native access", "Kiểm tra quyền truy cập")
                         } else if applied {
-                            "Choose another font"
+                            language.text("Choose another font", "Chọn phông chữ khác")
                         } else {
-                            "Apply font"
+                            language.text("Apply font", "Áp dụng phông chữ")
                         };
                         let width = ui.available_width() - 108.;
                         if button(ui, label, width, true, !busy, p) {
@@ -526,7 +633,14 @@ impl eframe::App for VFontApp {
                                 android::action("apply");
                             }
                         }
-                        if button(ui, "Restore", 98., false, usable && !busy && !roboto, p) {
+                        if button(
+                            ui,
+                            language.text("Restore", "Khôi phục"),
+                            98.,
+                            false,
+                            usable && !busy && !roboto,
+                            p,
+                        ) {
                             self.dialog = Some(Dialog::Restore);
                         }
                     });
@@ -560,32 +674,61 @@ impl eframe::App for VFontApp {
                     .show(ui, |ui| {
                         ui.set_opacity(0.3 + 0.7 * progress);
                         ui.add_space(8. * (1. - progress));
-                        ui.label(RichText::new("Fonts").size(26.));
+                        ui.label(RichText::new(language.text("Fonts", "Phông chữ")).size(26.));
                         ui.label(
                             RichText::new(if applied {
-                                "Your selected font is applied"
+                                language.text(
+                                    "Your selected font is applied",
+                                    "Đã áp dụng phông chữ đã chọn",
+                                )
                             } else if !ready {
-                                "Connect Shizuku to apply or restore"
+                                language.text(
+                                    "Connect Shizuku to apply or restore",
+                                    "Kết nối Shizuku để áp dụng hoặc khôi phục",
+                                )
                             } else if roboto {
-                                "Currently using system default font"
+                                language.text(
+                                    "Currently using system default font",
+                                    "Đang dùng phông chữ mặc định của hệ thống",
+                                )
                             } else {
-                                "Preview a font before applying"
+                                language.text(
+                                    "Preview a font before applying",
+                                    "Xem trước phông chữ trước khi áp dụng",
+                                )
                             })
                             .color(p.muted)
                             .size(13.),
                         );
+                        if button(
+                            ui,
+                            language.text("Font library", "Thư viện phông chữ"),
+                            ui.available_width(),
+                            false,
+                            !busy,
+                            p,
+                        ) {
+                            android::action("font_catalog");
+                        }
                         card(ui, p, |ui| {
                             if let Some(info) = &font {
                                 ui.horizontal(|ui| {
                                     ui.set_height(48.);
                                     ui.label(
-                                        RichText::new("Selected font").size(13.).color(p.muted),
+                                        RichText::new(language.text("Selected font", "Phông chữ đã chọn"))
+                                            .size(13.)
+                                            .color(p.muted),
                                     );
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if icon_button(ui, Icon::Info, "Font details", p, true)
-                                            {
+                                            if icon_button(
+                                                ui,
+                                                Icon::Info,
+                                                language.text("Font details", "Chi tiết phông chữ"),
+                                                p,
+                                                true,
+                                            ) {
                                                 self.dialog = Some(Dialog::Details);
                                             }
                                         },
@@ -612,16 +755,19 @@ impl eframe::App for VFontApp {
                                 }
                                 if info.has_emoji && !info.has_text {
                                     ui.label(
-                                        RichText::new("Emoji only. Text will use system fallback.")
-                                            .size(13.)
-                                            .color(p.muted),
+                                        RichText::new(language.text(
+                                            "Emoji only. Text will use system fallback.",
+                                            "Chỉ có biểu tượng cảm xúc. Văn bản sẽ dùng phông chữ thay thế của hệ thống.",
+                                        ))
+                                        .size(13.)
+                                        .color(p.muted),
                                     );
                                 }
                                 ui.add_space(6.);
                                 if !applied
                                     && button(
                                         ui,
-                                        "Change font",
+                                        language.text("Change font", "Đổi phông chữ"),
                                         ui.available_width(),
                                         false,
                                         !busy,
@@ -635,7 +781,7 @@ impl eframe::App for VFontApp {
                                 ui.vertical_centered(|ui| {
                                     ui.label(RichText::new("Aa").size(84.).color(p.primary));
                                     ui.add_space(12.);
-                                    ui.label(RichText::new("Text or emoji").size(22.));
+                                    ui.label(RichText::new(language.text("Text or emoji", "Chữ hoặc biểu tượng cảm xúc")).size(22.));
                                     ui.label(
                                         RichText::new(
                                             "TTF \u{b7} OTF \u{b7} TTC \u{b7} WOFF / WOFF2",
@@ -652,9 +798,12 @@ impl eframe::App for VFontApp {
                             && button(
                                 ui,
                                 if ready && supported && !verified {
-                                    "Finish setup \u{b7} test native access"
+                                    language.text(
+                                        "Finish setup \u{b7} test native access",
+                                        "Hoàn tất thiết lập · kiểm tra truy cập",
+                                    )
                                 } else {
-                                    "Connection & setup"
+                                    language.text("Connection & setup", "Kết nối và thiết lập")
                                 },
                                 ui.available_width(),
                                 false,
@@ -682,7 +831,7 @@ impl eframe::App for VFontApp {
                                     }
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(&message)
+                                            RichText::new(display_message)
                                                 .color(if error { p.error } else { p.muted })
                                                 .size(14.),
                                         )
@@ -708,10 +857,16 @@ impl eframe::App for VFontApp {
                 .show(ctx, |ui| {
                     ui.set_width((ctx.screen_rect().width() - 96.).clamp(180., 360.));
                     let title = match dialog {
-                        Dialog::Setup => "Connection & setup",
-                        Dialog::Details => "Font details",
-                        Dialog::Restore => "Restore system default font?",
-                        Dialog::ConfirmApply => "Apply font on untested software?",
+                        Dialog::Setup => language.text("Connection & setup", "Kết nối và thiết lập"),
+                        Dialog::Details => language.text("Font details", "Chi tiết phông chữ"),
+                        Dialog::Restore => language.text(
+                            "Restore system default font?",
+                            "Khôi phục phông chữ mặc định?",
+                        ),
+                        Dialog::ConfirmApply => language.text(
+                            "Apply font on untested software?",
+                            "Áp dụng phông chữ trên phần mềm chưa được kiểm thử?",
+                        ),
                     };
                     ui.label(RichText::new(title).size(23.));
                     ui.add_space(12.);
@@ -719,53 +874,200 @@ impl eframe::App for VFontApp {
                         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                         match dialog {
                             Dialog::Restore => {
-                                ui.label("This replaces the active custom font with the system default font. Your imported file stays available in VFont. If VFont cannot restore, open Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).");
+                                ui.label(language.text(
+                                    "This replaces the active custom font with the system default font. Your imported file stays available in VFont. If VFont cannot restore, open Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).",
+                                    "Thao tác này thay phông chữ tùy chỉnh hiện tại bằng phông chữ mặc định của hệ thống. Tệp đã nhập vẫn được giữ trong VFont. Nếu VFont không thể khôi phục, hãy mở Cài đặt Vivo → Màn hình và độ sáng → Kiểu phông chữ (hoặc i Theme → Cục bộ).",
+                                ));
                                 ui.add_space(12.);
-                                if button(ui, "Restore system default font", ui.available_width(), true, usable && !busy, p) {android::action("restore");self.dialog = None;}
+                                if button(
+                                    ui,
+                                    language.text("Restore system default font", "Khôi phục phông mặc định"),
+                                    ui.available_width(),
+                                    true,
+                                    usable && !busy,
+                                    p,
+                                ) {
+                                    android::action("restore");
+                                    self.dialog = None;
+                                }
                             }
                             Dialog::ConfirmApply => {
-                                ui.label("VFont has not been physically verified on this device or ROM. Applying replaces the active font without backing up custom i Theme fonts; Restore returns to the system default font.");
+                                ui.label(language.text(
+                                    "VFont has not been physically verified on this device or ROM. Applying replaces the active font without backing up custom i Theme fonts; Restore returns to the system default font.",
+                                    "VFont chưa được kiểm chứng trên thiết bị hoặc ROM này. Thao tác áp dụng sẽ thay phông chữ hiện tại và bỏ qua sao lưu phông tùy chỉnh của i Theme. Khôi phục sẽ đưa phông chữ về mặc định của hệ thống.",
+                                ));
                                 ui.add_space(8.);
-                                ui.label(RichText::new("If text breaks or VFont cannot restore, revert in Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).").size(13.).color(p.muted));
+                                ui.label(
+                                    RichText::new(language.text(
+                                        "If text breaks or VFont cannot restore, revert in Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).",
+                                        "Nếu chữ hiển thị lỗi hoặc VFont không thể khôi phục, hãy mở Cài đặt Vivo → Màn hình và độ sáng → Kiểu phông chữ (hoặc i Theme → Cục bộ) để khôi phục.",
+                                    ))
+                                    .size(13.)
+                                    .color(p.muted),
+                                );
                                 ui.add_space(12.);
-                                if button(ui, "Apply font", ui.available_width(), true, usable && !busy, p) {android::action("apply");self.dialog = None;}
+                                if button(
+                                    ui,
+                                    language.text("Apply font", "Áp dụng phông chữ"),
+                                    ui.available_width(),
+                                    true,
+                                    usable && !busy,
+                                    p,
+                                ) {
+                                    android::action("apply");
+                                    self.dialog = None;
+                                }
                             }
                             Dialog::Setup => {
                                 ui.label(RichText::new("Shizuku").size(18.));
-                                ui.label(RichText::new(if ready {"Connected"} else {"Start Shizuku via Wireless debugging or ADB, then connect."}).color(p.muted).size(14.));
-                                if button(ui, if ready {"Check connection"} else {"Connect"}, ui.available_width(), false, !busy, p) {android::action(if ready {"status"} else {"connect"});}
-                                ui.add_space(8.);
-                                ui.label(RichText::new(if verified {"Compatibility checked"} else {"Compatibility check"}).size(18.));
-                                ui.label(RichText::new(if experimental {"Experimental on this software. The access test changes no font or icon, but the native service may restart. Then test one Apply and Restore."} else {"Read-only. No font changes."}).color(p.muted).size(14.));
-                                if button(ui, "Test native access", ui.available_width(), false, ready && supported && !busy, p) {
-                                    android::action("probe"); self.dialog = None;
+                                ui.label(
+                                    RichText::new(if ready {
+                                        language.text("Connected", "Đã kết nối")
+                                    } else {
+                                        language.text(
+                                            "Start Shizuku via Wireless debugging or ADB, then connect.",
+                                            "Khởi động Shizuku qua Gỡ lỗi không dây hoặc ADB, rồi kết nối.",
+                                        )
+                                    })
+                                    .color(p.muted)
+                                    .size(14.),
+                                );
+                                if button(
+                                    ui,
+                                    if ready {
+                                        language.text("Check connection", "Kiểm tra kết nối")
+                                    } else {
+                                        language.text("Connect", "Kết nối")
+                                    },
+                                    ui.available_width(),
+                                    false,
+                                    !busy,
+                                    p,
+                                ) {
+                                    android::action(if ready { "status" } else { "connect" });
                                 }
-                                if error {ui.label(RichText::new(&message).size(13.).color(p.error));}
-                                ui.add_space(6.);
-                                ui.label(RichText::new("If a font ever needs manual recovery, open Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).").size(12.).color(p.muted));
                                 ui.add_space(8.);
-                                if button(ui, "Device support & report", ui.available_width(), false, !busy, p) {
-                                    android::action("support"); self.dialog = None;
+                                ui.label(
+                                    RichText::new(if verified {
+                                        language.text("Compatibility checked", "Đã kiểm tra tương thích")
+                                    } else {
+                                        language.text("Compatibility check", "Kiểm tra tương thích")
+                                    })
+                                    .size(18.),
+                                );
+                                ui.label(
+                                    RichText::new(if experimental {
+                                        language.text(
+                                            "Experimental on this software. The access test changes no font or icon, but the native service may restart. Then test one Apply and Restore.",
+                                            "Tính năng đang thử nghiệm trên phần mềm này. Bước kiểm tra quyền truy cập giữ nguyên phông chữ và biểu tượng, nhưng dịch vụ hệ thống có thể khởi động lại. Tiếp theo, hãy thử áp dụng và khôi phục một lần.",
+                                        )
+                                    } else {
+                                        language.text("Read-only. No font changes.", "Chỉ đọc. Giữ nguyên phông chữ.")
+                                    })
+                                    .color(p.muted)
+                                    .size(14.),
+                                );
+                                if button(
+                                    ui,
+                                    language.text("Test native access", "Kiểm tra quyền truy cập"),
+                                    ui.available_width(),
+                                    false,
+                                    ready && supported && !busy,
+                                    p,
+                                ) {
+                                    android::action("probe");
+                                    self.dialog = None;
+                                }
+                                if error {
+                                    ui.label(RichText::new(display_message).size(13.).color(p.error));
+                                }
+                                ui.add_space(6.);
+                                ui.label(
+                                    RichText::new(language.text(
+                                        "If a font ever needs manual recovery, open Vivo Settings -> Display & brightness -> Font style (or i Theme -> Local).",
+                                        "Để khôi phục phông chữ thủ công, hãy mở Cài đặt Vivo → Màn hình và độ sáng → Kiểu phông chữ (hoặc i Theme → Cục bộ).",
+                                    ))
+                                    .size(12.)
+                                    .color(p.muted),
+                                );
+                                ui.add_space(8.);
+                                if button(
+                                    ui,
+                                    language.text("Device support & report", "Hỗ trợ thiết bị và báo cáo"),
+                                    ui.available_width(),
+                                    false,
+                                    !busy,
+                                    p,
+                                ) {
+                                    android::action("support");
+                                    self.dialog = None;
                                 }
                             }
                             Dialog::Details => {
                                 if let Some(info) = &font {
                                     ui.label(RichText::new(&info.family).size(19.));
                                     ui.label(RichText::new(&filename).size(13.).color(p.muted));
-                                    ui.label(format!("{} \u{b7} {} \u{b7} {} glyphs", info.style, info.format, info.glyphs));
-                                    if info.variable {ui.label("Variable \u{b7} default axes");}
-                                    if !info.color_formats.is_empty() {ui.label(format!("Color: {}", info.color_formats.join(", ")));}
+                                    ui.label(format!(
+                                        "{} \u{b7} {} \u{b7} {} {}",
+                                        info.style,
+                                        info.format,
+                                        info.glyphs,
+                                        language.text("glyphs", "ký tự"),
+                                    ));
+                                    if info.variable {
+                                        ui.label(language.text(
+                                            "Variable \u{b7} default axes",
+                                            "Phông chữ biến thiên · trục mặc định",
+                                        ));
+                                    }
+                                    if !info.color_formats.is_empty() {
+                                        ui.label(format!(
+                                            "{}: {}",
+                                            language.text("Color", "Màu"),
+                                            info.color_formats.join(", "),
+                                        ));
+                                    }
                                     ui.add_space(8.);
-                                    ui.label(RichText::new("Preview includes system fallback. Apps may use their own fonts or emoji.").size(13.).color(p.muted));
+                                    ui.label(
+                                        RichText::new(language.text(
+                                            "Preview includes system fallback. Apps may use their own fonts or emoji.",
+                                            "Bản xem trước có thể dùng phông chữ thay thế của hệ thống. Ứng dụng có thể dùng phông chữ hoặc biểu tượng cảm xúc riêng.",
+                                        ))
+                                        .size(13.)
+                                        .color(p.muted),
+                                    );
                                     ui.add_space(12.);
-                                    if button(ui, "Remove selected file", ui.available_width(), false, !busy, p) {android::action("clear");self.dialog = None;}
+                                    if button(
+                                        ui,
+                                        language.text("Remove selected file", "Bỏ tệp đã chọn"),
+                                        ui.available_width(),
+                                        false,
+                                        !busy,
+                                        p,
+                                    ) {
+                                        android::action("clear");
+                                        self.dialog = None;
+                                    }
                                 }
                             }
                         }
                     });
                     ui.add_space(12.);
                     let cancelable = matches!(dialog, Dialog::Restore | Dialog::ConfirmApply);
-                    if button(ui, if cancelable { "Cancel" } else { "Done" }, ui.available_width(), !cancelable, true, p) {self.dialog = None;}
+                    if button(
+                        ui,
+                        if cancelable {
+                            language.text("Cancel", "Hủy")
+                        } else {
+                            language.text("Done", "Xong")
+                        },
+                        ui.available_width(),
+                        !cancelable,
+                        true,
+                        p,
+                    ) {
+                        self.dialog = None;
+                    }
                 });
             if response.should_close() {
                 self.dialog = None;

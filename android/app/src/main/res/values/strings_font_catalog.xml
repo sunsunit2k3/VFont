@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="font_catalog_title">Font library</string>
+    <string name="font_catalog_honor">HONOR Sans</string>
+    <string name="font_catalog_harmony">HarmonyOS Sans</string>
+    <string name="font_catalog_samsung">SamsungOne</string>
+    <string name="font_catalog_google">Google Sans</string>
+    <string name="font_catalog_included">%1$s · Included</string>
+    <string name="font_catalog_saved">%1$s · Saved</string>
+    <string name="font_catalog_add_file">%1$s · Add file</string>
+    <string name="font_catalog_import_title">Add %1$s</string>
+    <string name="font_catalog_import_message">Choose the %1$s font file on your device.</string>
+    <string name="font_catalog_choose_file">Choose file</string>
+    <string name="font_catalog_choose_another">Choose another file</string>
+    <string name="font_catalog_preview">Preview</string>
+    <string name="font_catalog_preview_included">Preview included</string>
+    <string name="font_catalog_preview_saved">Preview saved</string>
+    <string name="font_catalog_close">Close</string>
+</resources>

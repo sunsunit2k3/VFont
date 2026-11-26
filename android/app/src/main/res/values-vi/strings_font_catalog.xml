@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="font_catalog_title">Thư viện phông chữ</string>
+    <string name="font_catalog_honor">HONOR Sans</string>
+    <string name="font_catalog_harmony">HarmonyOS Sans</string>
+    <string name="font_catalog_samsung">SamsungOne</string>
+    <string name="font_catalog_google">Google Sans</string>
+    <string name="font_catalog_included">%1$s · Có sẵn trong ứng dụng</string>
+    <string name="font_catalog_saved">%1$s · Đã lưu</string>
+    <string name="font_catalog_add_file">%1$s · Thêm tệp</string>
+    <string name="font_catalog_import_title">Thêm %1$s</string>
+    <string name="font_catalog_import_message">Chọn tệp phông chữ %1$s trên thiết bị của bạn.</string>
+    <string name="font_catalog_choose_file">Chọn tệp</string>
+    <string name="font_catalog_choose_another">Chọn tệp khác</string>
+    <string name="font_catalog_preview">Xem trước</string>
+    <string name="font_catalog_preview_included">Xem bản có sẵn</string>
+    <string name="font_catalog_preview_saved">Xem bản đã lưu</string>
+    <string name="font_catalog_close">Đóng</string>
+</resources>

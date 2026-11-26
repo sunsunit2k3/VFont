@@ -21,7 +21,7 @@ final class FullThemeJobs {
     try{
       JSONObject request=new JSONObject().put("tx",tx).put("operation","full-theme-"+operation).put("apps",new JSONArray());
       if(operation.equals("apply")){
-        if(progress!=null)progress.accept("Preparing selected theme…",-1f);
+        if(progress!=null)progress.accept(context.getString(R.string.appearance_preparing_selected_theme),-1f);
         File source=ThemeImports.archive(context,id),copy=new File(folder,"theme.itz");
         try(InputStream in=Files.newInputStream(source.toPath());FileOutputStream out=new FileOutputStream(copy)){FullThemeStore.copyStream(in,out);out.getFD().sync();}
         String hash=ThemeImports.info(context,id).getString("archive_sha256");if(!IconThemeStore.hash(copy).equals(hash))throw new IOException("The selected theme changed while preparing it");
@@ -33,7 +33,17 @@ final class FullThemeJobs {
         poller=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();String[] last={""};
         poller.scheduleWithFixedDelay(()->{try{
           File file=new File(folder,"progress.json");if(Files.isSymbolicLink(file.toPath())||!file.isFile()||file.length()>2048)return;
-          String message=new JSONObject(new String(Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.UTF_8)).getString("message");
+          JSONObject update=new JSONObject(new String(Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+          int label=switch(update.optString("phase")){
+            case "restore"->R.string.appearance_theme_progress_restore;
+            case "save"->R.string.appearance_theme_progress_save;
+            case "components"->R.string.appearance_theme_progress_components;
+            case "install"->R.string.appearance_theme_progress_install;
+            case "refresh"->R.string.appearance_theme_progress_refresh;
+            case "verify"->R.string.appearance_theme_progress_verify;
+            default->0;
+          };
+          String message=label==0?update.getString("message"):context.getString(label);
           if(!message.equals(last[0])){last[0]=message;progress.accept(message,-1f);}
         }catch(Exception ignored){}},0,200,java.util.concurrent.TimeUnit.MILLISECONDS);
       }

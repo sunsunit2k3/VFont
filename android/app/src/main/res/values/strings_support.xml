@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_intro">Check your phone and save a report for help.</string>
+    <string name="support_check_device">Check device</string>
+    <string name="support_review_report">Review report</string>
+    <string name="support_save_report">Save support report</string>
+    <string name="support_advanced">Report details and advanced options</string>
+    <string name="support_whats_in_report">What\'s in the report?</string>
+    <string name="support_privacy">Report privacy</string>
+    <string name="support_privacy_details">Software/build information, fixed component versions and hashes, check results and up to 200 sanitized VFont events. No serial, IMEI, accounts, app list, filenames or input contents. Nothing is uploaded automatically.</string>
+    <string name="support_export_optional">Export system files (optional)</string>
+    <string name="support_export_question">Export stock system files?</string>
+    <string name="support_export_details">This separate ZIP contains only fixed Android/Vivo code components and an inventory. It can contain up to 512 MiB before compression. Unreadable or oversized files are listed as skipped.\n\nNo app data, custom fonts, custom icons or personal files are included. Uses Shizuku when connected.\n\nThe archive can contain proprietary vendor code. Keep it local and do not post it on GitHub. Exporting a copy does not grant redistribution rights.</string>
+    <string name="support_choose_zip">Choose ZIP location</string>
+    <string name="support_clear_history">Clear recent history</string>
+    <string name="support_clear_history_question">Clear VFont history?</string>
+    <string name="support_clear_history_details">Removes VFont\'s local diagnostic events and cached report. Your selections and appearance stay as they are.</string>
+    <string name="support_clear">Clear</string>
+    <string name="support_history_cleared">History cleared. Check device to create a new report.</string>
+    <string name="support_history_clear_failed">Could not clear history.</string>
+    <string name="support_checking">Checking device. System files are read for identification; no native apply or backup restore is run.</string>
+    <string name="support_report_ready">Report ready. Review it before saving. Check again after a firmware update.</string>
+    <string name="support_scan_failed">Could not complete the scan. The previous report is kept.</string>
+    <string name="support_transport_reviewed">The tested native transport profile was found. Normal font/icon checks still apply.</string>
+    <string name="support_transport_experimental">Native customization is available for testing on this software. Your tools show any check that is still needed.</string>
+    <string name="support_transport_unavailable">A required native transport feature is unavailable. Save this report to help investigate support.</string>
+    <string name="support_transport_basic">Basic report available. Connect Shizuku and check again for deeper evidence.</string>
+    <string name="support_report_collected">Report collected. Review the check results for details.</string>
+    <string name="support_report_contents">Report contents</string>
+    <string name="support_close">Close</string>
+    <string name="support_report_display_failed">Could not display this report.</string>
+    <string name="support_no_file_manager">No file manager is available to choose a save location.</string>
+    <string name="support_report_saving">Saving report...</string>
+    <string name="support_bundle_saving">Exporting readable stock components. Keep VFont open...</string>
+    <string name="support_report_saved">Support report saved. Nothing was uploaded.</string>
+    <string name="support_bundle_save_failed">System bundle failed. Discard the incomplete ZIP and try another destination.</string>
+    <string name="support_report_save_failed">Could not save the report. Try another destination.</string>
+    <string name="support_root_shizuku">Shizuku is running as UID %1$d (root). Restart Shizuku with ADB or Wireless Debugging (UID 2000) to run shell checks.</string>
+    <plurals name="support_bundle_saved">
+        <item quantity="one">System bundle saved: %1$d file. Its manifest lists included and skipped components. Nothing was uploaded.</item>
+        <item quantity="other">System bundle saved: %1$d files. Its manifest lists included and skipped components. Nothing was uploaded.</item>
+    </plurals>
+</resources>

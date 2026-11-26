@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_intro">Kiểm tra điện thoại và lưu báo cáo để được hỗ trợ.</string>
+    <string name="support_check_device">Kiểm tra thiết bị</string>
+    <string name="support_review_report">Xem lại báo cáo</string>
+    <string name="support_save_report">Lưu báo cáo hỗ trợ</string>
+    <string name="support_advanced">Chi tiết báo cáo và tùy chọn nâng cao</string>
+    <string name="support_whats_in_report">Báo cáo chứa thông tin gì?</string>
+    <string name="support_privacy">Quyền riêng tư của báo cáo</string>
+    <string name="support_privacy_details">Báo cáo gồm thông tin phần mềm và bản dựng, phiên bản và mã băm của các thành phần được kiểm tra, kết quả kiểm tra và tối đa 200 sự kiện VFont đã lọc thông tin nhạy cảm. Báo cáo không chứa số sê-ri, IMEI, tài khoản, danh sách ứng dụng, tên tệp hay nội dung đầu vào. VFont không tự động tải dữ liệu lên.</string>
+    <string name="support_export_optional">Xuất tệp hệ thống (tùy chọn)</string>
+    <string name="support_export_question">Xuất tệp hệ thống gốc?</string>
+    <string name="support_export_details">Tệp ZIP riêng này chỉ chứa những thành phần mã Android/Vivo đã xác định và danh sách kiểm kê. Dữ liệu có thể lên đến 512 MiB trước khi nén. Danh sách ghi rõ tệp bị bỏ qua vì không đọc được hoặc quá lớn.\n\nTệp ZIP không chứa dữ liệu ứng dụng, phông chữ tùy chỉnh, biểu tượng tùy chỉnh hay tệp cá nhân. VFont dùng Shizuku khi đã kết nối.\n\nTệp nén có thể chứa mã độc quyền của nhà sản xuất. Hãy lưu trên thiết bị và không đăng lên GitHub. Việc xuất một bản sao không cấp quyền phân phối lại.</string>
+    <string name="support_choose_zip">Chọn nơi lưu tệp ZIP</string>
+    <string name="support_clear_history">Xóa lịch sử gần đây</string>
+    <string name="support_clear_history_question">Xóa lịch sử VFont?</string>
+    <string name="support_clear_history_details">Xóa các sự kiện chẩn đoán và bản báo cáo đã lưu tạm trên thiết bị. Các lựa chọn và giao diện của bạn vẫn được giữ nguyên.</string>
+    <string name="support_clear">Xóa</string>
+    <string name="support_history_cleared">Đã xóa lịch sử. Kiểm tra thiết bị để tạo báo cáo mới.</string>
+    <string name="support_history_clear_failed">Không thể xóa lịch sử.</string>
+    <string name="support_checking">Đang kiểm tra thiết bị. VFont chỉ đọc tệp hệ thống để nhận diện thiết bị, không áp dụng thay đổi hay khôi phục bản sao lưu.</string>
+    <string name="support_report_ready">Báo cáo đã sẵn sàng. Hãy xem lại trước khi lưu và kiểm tra lại sau khi cập nhật phần mềm thiết bị.</string>
+    <string name="support_scan_failed">Không thể hoàn tất kiểm tra. Báo cáo trước vẫn được giữ lại.</string>
+    <string name="support_transport_reviewed">Đã tìm thấy cấu hình truy cập hệ thống từng được kiểm tra. Vẫn cần kiểm tra phông chữ và biểu tượng như thông thường.</string>
+    <string name="support_transport_experimental">Có thể dùng thử tính năng tùy chỉnh hệ thống trên phần mềm này. Mỗi công cụ sẽ hiển thị các bước kiểm tra còn cần thiết.</string>
+    <string name="support_transport_unavailable">Thiết bị thiếu một tính năng cần thiết để truy cập hệ thống. Hãy lưu báo cáo để hỗ trợ kiểm tra khả năng tương thích.</string>
+    <string name="support_transport_basic">Đã có báo cáo cơ bản. Kết nối Shizuku và kiểm tra lại để thu thập thông tin chi tiết hơn.</string>
+    <string name="support_report_collected">Đã thu thập báo cáo. Xem kết quả kiểm tra để biết chi tiết.</string>
+    <string name="support_report_contents">Nội dung báo cáo</string>
+    <string name="support_close">Đóng</string>
+    <string name="support_report_display_failed">Không thể hiển thị báo cáo này.</string>
+    <string name="support_no_file_manager">Không có trình quản lý tệp để chọn nơi lưu.</string>
+    <string name="support_report_saving">Đang lưu báo cáo…</string>
+    <string name="support_bundle_saving">Đang xuất các thành phần hệ thống gốc có thể đọc. Hãy giữ VFont mở…</string>
+    <string name="support_report_saved">Đã lưu báo cáo hỗ trợ trên thiết bị.</string>
+    <string name="support_bundle_save_failed">Không thể xuất tệp hệ thống. Hãy xóa tệp ZIP chưa hoàn tất và thử lưu ở nơi khác.</string>
+    <string name="support_report_save_failed">Không thể lưu báo cáo. Hãy thử lưu ở nơi khác.</string>
+    <string name="support_root_shizuku">Shizuku đang chạy với UID %1$d (root). Khởi động lại Shizuku qua ADB hoặc Gỡ lỗi không dây (UID 2000) để chạy kiểm tra ở chế độ shell.</string>
+    <plurals name="support_bundle_saved">
+        <item quantity="other">Đã lưu %1$d tệp hệ thống. Danh sách kiểm kê ghi rõ các thành phần có trong tệp ZIP và các thành phần bị bỏ qua.</item>
+    </plurals>
+</resources>

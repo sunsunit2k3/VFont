@@ -26,7 +26,7 @@ android {
         applicationId = "dev.fontlab"
         minSdk = 31
         targetSdk = 35
-        versionCode = 101
+        versionCode = 102
         versionName = appVersion
         testInstrumentationRunner = "dev.fontlab.LifecycleCheck"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }

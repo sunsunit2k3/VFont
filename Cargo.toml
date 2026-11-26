@@ -1,6 +1,6 @@
 [package]
 name = "vfont"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Native fonts, icons and themes for supported Vivo and iQOO phones"
 repository = "https://github.com/SubmitCodes/VFont"
@@ -21,6 +21,7 @@ wuff = "=0.2.9"
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "android-native-activity"] }
 android-activity = { version = "0.6", features = ["native-activity"] }
 jni = "0.21"
+ndk = { version = "0.9", features = ["api-level-29"] }
 
 [patch.crates-io]
 winit = { path = "vendor/winit" }

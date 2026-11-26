@@ -41,9 +41,12 @@ pub fn action(action: &str) {
                 .is_err()
             {
                 let _ = env.exception_clear();
-                ui::event(
-                    json!({"message":"Could not open Android action. Reopen VFont.","error":true,"busy":false}),
-                );
+                ui::event(json!({
+                    "message": "Could not open Android action. Reopen VFont.",
+                    "localized_message": "Không thể mở tác vụ Android. Hãy mở lại VFont.",
+                    "error": true,
+                    "busy": false,
+                }));
             }
         }
     }

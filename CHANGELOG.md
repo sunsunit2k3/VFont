@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 - 2026-11-26
+
+- Added an English and Vietnamese language selector. VFont remembers your choice.
+- Translated the font, icon, theme, connection, and device support screens into Vietnamese.
+- Added an offline font library with Google Sans and local import slots for HONOR Sans,
+  HarmonyOS Sans, and SamsungOne. Saved imports can be selected again from the library.
+
 ## 1.0.0 - 2026-11-15
 
 Re-released with internal Android build **101**: added the Komorebi License 2.0.0

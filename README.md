@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SubmitCodes/VFont/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SubmitCodes/VFont?color=b5f36f&label=download"></a>
+  <a href="https://github.com/sunsunit2k3/VFont/releases/latest"><img alt="Latest source release" src="https://img.shields.io/github/v/release/sunsunit2k3/VFont?color=b5f36f&label=source"></a>
   <img alt="Android 12 or later" src="https://img.shields.io/badge/Android-12%2B-b5f36f">
   <img alt="Universal APK" src="https://img.shields.io/badge/APK-universal-abc7ff">
-  <a href="https://github.com/SubmitCodes/VFont/actions/workflows/check.yml"><img alt="Source checks" src="https://github.com/SubmitCodes/VFont/actions/workflows/check.yml/badge.svg"></a>
+  <a href="https://github.com/sunsunit2k3/VFont/actions/workflows/check.yml"><img alt="Source checks" src="https://github.com/sunsunit2k3/VFont/actions/workflows/check.yml/badge.svg"></a>
 </p>
 
 # VFont
@@ -18,7 +18,8 @@ system partition changes.
 VFont is an independent project. It is not affiliated with, endorsed by or
 sponsored by Vivo or iQOO. Product names identify compatibility only.
 
-**[Download 1.0.0](https://github.com/SubmitCodes/VFont/releases/download/v1.0.0/VFont-1.0.0-universal.apk)** |
+**[Download the upstream APK](https://github.com/SubmitCodes/VFont/releases/latest)** |
+[Source releases](https://github.com/sunsunit2k3/VFont/releases) |
 [User guide](docs/guide.md) | [Compatibility](docs/compatibility.md) |
 [Report a problem](https://github.com/SubmitCodes/VFont/issues/new/choose)
 
@@ -30,7 +31,7 @@ sponsored by Vivo or iQOO. Product names identify compatibility only.
 
 | Feature | What it does |
 | --- | --- |
-| Fonts and emoji | Import a local font, preview it, apply it natively, or restore the system default. |
+| Fonts and emoji | Choose Google Sans from Font library or import a local font, preview it, and apply it. Restore is available for the system default. |
 | App icons | Choose artwork from an installed icon pack, another app or a photo. Apply one icon or a reviewed selection. |
 | Local themes | Preview a Vivo `.itz` theme and apply supported wallpaper, lock-screen, icon and system components. |
 | Theme components | Apply or restore selected parts while retaining the others. |
@@ -42,7 +43,7 @@ icon and continues your selection. **Restore only** cancels that selection.
 
 ## Get started
 
-1. Install **VFont-1.0.0-universal.apk** from the release above.
+1. Install the upstream **universal APK** or [build this fork](docs/building.md).
 2. Install [Shizuku](https://shizuku.rikka.app/) and start it through Wireless
    debugging or ADB. VFont requires shell mode, UID 2000.
 3. Open **Connection and recovery > Connection and checks**, connect Shizuku
@@ -50,6 +51,7 @@ icon and continues your selection. **Restore only** cancels that selection.
 4. Choose **Fonts and emoji**, **Icons and home screen**, or **Themes and
    wallpaper**. Preview your selection and keep VFont open until Apply finishes.
 
+To switch between English and Vietnamese, open **Language** on the VFont home screen.
 For an unfamiliar phone, start with **Help and about > Device support**.
 Missing required capabilities stop the operation with an explanation.
 [Read the guide](docs/guide.md) for individual flows and recovery.
@@ -90,7 +92,7 @@ integration, and two small documented patches to UI dependencies.
 
 The repository contains app source, build scripts, documentation and dependency
 licenses. Private device evidence, local validation suites and signing material
-are excluded. APKs are distributed through **Releases**.
+are excluded. The fork's releases contain source archives.
 
 ## Credits and licensing
 
@@ -98,7 +100,7 @@ Initial research used [GC-Tune](https://github.com/Bebrazui/GC-Tune) and the
 [Vivo custom-font guide](https://ads776.github.io/vivo-x300u-custom-font/).
 Interface adaptations and dependencies are credited in
 [third-party notices](THIRD_PARTY_NOTICES.txt) and [dependency patches](vendor/PATCHES.md).
-No third-party APK, user font, theme or icon pack is bundled.
+This fork includes Google Sans under the SIL Open Font License 1.1.
 
 VFont's own code is provided under the **[Komorebi License 2.0.0](LICENSE.md)**,
 using the same terms as [Stow](https://github.com/SubmitCodes/Stow/blob/main/LICENSE.md).

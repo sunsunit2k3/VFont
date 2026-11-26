@@ -37,20 +37,20 @@ Linux/macOS execution has not been verified for this release.
 Output:
 
 ```text
-dist/VFont-1.0.0-universal.apk
+dist/VFont-1.1.0-universal.apk
 dist/SHA256SUMS.txt
 ```
 
 Omit `-Release` / `--release` for a development APK named
-`VFont-1.0.0-debug-universal.apk`. It has debugging enabled and is not the published
-release. No device is needed to build.
+`VFont-1.1.0-debug-universal.apk`. It has debugging enabled. No device is needed
+to build for local use.
 
 ## Version and signing
 
 `Cargo.toml` owns the display version; Gradle reads it for Android's version name.
 Android's separately increasing `versionCode` is in `android/app/build.gradle.kts`.
-The replacement 1.0.0 release uses code **101**, so it can update the original
-1.0.0 build (code 100) without changing the displayed version.
+VFont 1.1.0 uses code **102**. Android requires the same signing certificate to
+update an installed copy in place.
 
 For your own release signing, create ignored `android/keystore.properties`:
 
@@ -67,9 +67,8 @@ uses the developer's Android debug key. Official publishing requires the retaine
 project key. Never commit or upload a keystore, its configuration or passwords.
 Back up the private key securely; a different key cannot update an existing install.
 
-The official 1.0.0 retains the identity used by earlier development previews for
-update compatibility. Its certificate subject is still **Android Debug**; the APK
-itself is a non-debuggable release build. The signing key is never distributed.
+The upstream 1.0.0 APK uses its own signing key. A locally signed APK with a
+different key cannot update it in place.
 
 ## Source and dependencies
 
